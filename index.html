@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kalender-Grid Generator</title>
+  <script src="https://miro.com/app/static/sdk/v2/miro.js"></script>
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;margin:0;padding:16px}
+    h1{font-size:18px;margin:0 0 12px}
+    .row{margin-bottom:10px}
+    label{display:block;font-size:12px;margin-bottom:4px;color:#444}
+    input,textarea,select{width:100%;padding:8px;border:1px solid #d0d7de;border-radius:8px}
+    textarea{min-height:90px}
+    .grid{display:grid;gap:8px}
+    .two{grid-template-columns:1fr 1fr}
+    button{padding:10px 14px;border:0;border-radius:10px;background:#111;color:#fff;cursor:pointer}
+    .muted{color:#666;font-size:12px}
+    .card{background:#f6f8fa;border:1px solid #d0d7de;border-radius:12px;padding:12px}
+  </style>
+</head>
+<body>
+  <h1>Kalender‑Grid Generator</h1>
+  <div class="grid two">
+    <div class="row">
+      <label for="start">Startdatum (YYYY‑MM‑DD)</label>
+      <input id="start" type="date" />
+    </div>
+    <div class="row">
+      <label for="weeks">Anzahl Wochen</label>
+      <input id="weeks" type="number" min="1" max="104" value="4" />
+    </div>
+  </div>
+  <div class="grid two">
+    <div class="row">
+      <label for="daysPerWeek">Tage pro Woche</label>
+      <select id="daysPerWeek">
+        <option value="5">5 (Mo–Fr)</option>
+        <option value="7">7 (Mo–So)</option>
+      </select>
+    </div>
+    <div class="row">
+      <label for="locale">Wochentagsformat</label>
+      <select id="locale">
+        <option value="de-DE" selected>de-DE (Mo, Di, …)</option>
+        <option value="en-GB">en-GB (Mon, Tue, …)</option>
+      </select>
+    </div>
+  </div>
+  <div class="card">
+    <div class="grid two">
+      <div class="row">
+        <label for="cellW">Zellenbreite (px)</label>
+        <input id="cellW" type="number" min="60" max="600" value="160" />
+      </div>
+      <div class="row">
+        <label for="cellH">Zellenhöhe (px)</label>
+        <input id="cellH" type="number" min="30" max="400" value="90" />
+      </div>
+    </div>
+    <div class="grid two">
+      <div class="row">
+        <label for="gutter">Abstand zw. Wochen-Frames (px)</label>
+        <input id="gutter" type="number" min="0" max="2000" value="160" />
+      </div>
+      <div class="row">
+        <label for="leftPad">Breite linke Namensspalte (px)</label>
+        <input id="leftPad" type="number" min="80" max="600" value="180" />
+      </div>
+    </div>
+  </div>
+  <div class="row">
+    <label for="people">Mitarbeitende (eine Zeile je Person)</label>
+    <textarea id="people" placeholder="MBL&#10;DCA&#10;KDO&#10;…"></textarea>
+  </div>
+  <button id="run">Grid erzeugen</button>
+  <p class="muted">Tipp: Starte am Montag. Das Addon berechnet ISO‑KW und setzt Tages‑Header automatisch.</p>
+
+  <script>
+    const DAY = 24*60*60*1000;
+    function isoWeek(date){
+      const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+      const dayNum = d.getUTCDay() || 7;
+      d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+      const yearStart = new Date(Date.UTC(d.getUTCFullYear(),0,1));
+      const weekNo = Math.ceil((((d - yearStart)/DAY) + 1)/7);
+      return {year:d.getUTCFullYear(), week:weekNo};
+    }
+    function fmtDate(d, locale){
+      return new Intl.DateTimeFormat(locale,{day:'2-digit',month:'2-digit'}).format(d);
+    }
+    function fmtWeekday(d, locale){
+      return new Intl.DateTimeFormat(locale,{weekday:'short'}).format(d);
+    }
+
+    async function createWeekFrame({origin, weekIndex, startDate, daysPerWeek, people, cellW, cellH, leftPad}){
+      const locale = document.getElementById('locale').value;
+      const weekStart = new Date(startDate.getTime() + weekIndex*7*24*60*60*1000);
+      const weekEnd = new Date(weekStart.getTime() + (daysPerWeek-1)*24*60*60*1000);
+      const {week} = isoWeek(weekStart);
+      const title = `KW ${String(week).padStart(2,'0')} (${fmtDate(weekStart,locale)}–${fmtDate(weekEnd,locale)})`;
+
+      const cols = daysPerWeek;
+      const rows = people.length;
+      const width = leftPad + cols*cellW;
+      const height = 40 + rows*cellH;
+
+      const frame = await miro.board.createFrame({
+        title,
+        x: origin.x,
+        y: origin.y + weekIndex*(height + Number(document.getElementById('gutter').value)),
+        width,
+        height,
+        style: {fillColor: 'transparent'}
+      });
+
+      const items = [];
+      const topY = frame.y - frame.height/2;
+      const leftX = frame.x - frame.width/2;
+
+      for(let r=0;r<rows;r++){
+        const y = topY + 40 + r*cellH + cellH/2;
+        items.push({
+          type:'text',
+          x: leftX + leftPad/2,
+          y,
+          text: people[r],
+          width: leftPad-16,
+          style:{textAlign:'center',fontSize:16}
+        });
+      }
+
+      for(let c=0;c<cols;c++){
+        const d = new Date(weekStart.getTime() + c*24*60*60*1000);
+        const label = `${fmtWeekday(d,locale)} ${fmtDate(d,locale)}`;
+        const x = leftX + leftPad + c*cellW + cellW/2;
+        items.push({
+          type:'text',
+          x, y: topY + 20,
+          text: label,
+          width: cellW-12,
+          style:{textAlign:'center',fontSize:14,bold:true}
+        });
+      }
+
+      for(let c=0;c<=cols;c++){
+        const x = leftX + leftPad + c*cellW;
+        items.push({type:'shape', shape:'line', x, y: topY + 40 + (rows*cellH)/2, width:1, height: rows*cellH, style:{borderColor:'#C8CDD3'}});
+      }
+      for(let r=0;r<=rows;r++){
+        const y = topY + 40 + r*cellH;
+        const w = cols*cellW;
+        items.push({type:'shape', shape:'line', x: leftX + leftPad + w/2, y, width:w, height:1, style:{borderColor:'#C8CDD3'}});
+      }
+
+      const created = await miro.board.createItems(items);
+      await miro.board.group({items: created, group: frame});
+      return frame;
+    }
+
+    document.getElementById('run').addEventListener('click', async () => {
+      try{
+        const startStr = document.getElementById('start').value;
+        const weeks = parseInt(document.getElementById('weeks').value,10) || 1;
+        const daysPerWeek = parseInt(document.getElementById('daysPerWeek').value,10);
+        const cellW = parseInt(document.getElementById('cellW').value,10);
+        const cellH = parseInt(document.getElementById('cellH').value,10);
+        const leftPad = parseInt(document.getElementById('leftPad').value,10);
+        const people = document.getElementById('people').value.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+        if(!startStr) return alert('Bitte Startdatum setzen');
+        if(people.length===0) return alert('Bitte mindestens eine Person eintragen');
+        const start = new Date(startStr);
+        const viewport = await miro.board.getViewport();
+        const origin = {x: viewport.x + viewport.width/2, y: viewport.y + 100};
+
+        await miro.board.beginBatch();
+        for(let i=0;i<weeks;i++){
+          await createWeekFrame({origin, weekIndex:i, startDate:start, daysPerWeek, people, cellW, cellH, leftPad});
+        }
+        await miro.board.endBatch();
+      }catch(e){
+        console.error(e);
+        alert('Fehler: '+ e.message);
+      }
+    });
+  </script>
+</body>
+</html>

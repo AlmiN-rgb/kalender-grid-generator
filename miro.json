@@ -1,0 +1,10 @@
+{
+  "appId": "com.example.kalender-grid",
+  "name": "Kalender-Grid Generator",
+  "description": "Erzeugt Wochen-Frames mit Tage-Spalten und Mitarbeiter-Zeilen.",
+  "scopes": ["boards:read", "boards:write"],
+  "redirectUris": ["https://localhost:5173/"],
+  "icons": {"48": "https://fav.farm/%F0%9F%97%93%EF%B8%8F"},
+  "sdkUri": "https://localhost:5173/index.html",
+  "startOptions": { "openingOption": "sidebar" }
+}
